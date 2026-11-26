@@ -1,0 +1,17 @@
+{
+  "apps": [
+    {
+      "name": "safebike",
+      "script": "/home/proyecto/venv/bin/gunicorn",
+      "args": "--worker-class geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 -b 0.0.0.0:5000 app:app",
+      "cwd": "/home/proyecto",
+      "instances": 1,
+      "autorestart": true,
+      "watch": false,
+      "max_memory_restart": "1G",
+      "env": {
+        "NODE_ENV": "production"
+      }
+    }
+  ]
+} 

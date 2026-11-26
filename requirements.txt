@@ -1,0 +1,15 @@
+Flask
+pymongo
+bcrypt
+qrcode
+Pillow
+Flask-Cors
+Flask-SocketIO
+eventlet
+python-socketio
+python-engineio
+gevent
+gevent-websocket
+pyserial
+gunicorn
+requests

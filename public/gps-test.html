@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Tracker Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .status.success { background-color: #d4edda; color: #155724; }
+        .status.error { background-color: #f8d7da; color: #721c24; }
+        .status.info { background-color: #d1ecf1; color: #0c5460; }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        .location-info {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>GPS Tracker Test</h1>
+        
+        <div id="status" class="status info">Inicializando...</div>
+        
+        <div>
+            <button onclick="startTracking()">Iniciar Tracking</button>
+            <button onclick="stopTracking()">Detener Tracking</button>
+            <button onclick="sendLocationOnce()">Enviar Ubicación Una Vez</button>
+        </div>
+        
+        <div class="location-info">
+            <h3>Información del Dispositivo</h3>
+            <div id="deviceInfo">Cargando...</div>
+        </div>
+        
+        <div class="location-info">
+            <h3>Última Ubicación</h3>
+            <div id="locationInfo">No disponible</div>
+        </div>
+        
+        <div>
+            <h3>Log de Actividad</h3>
+            <div id="log" class="log"></div>
+        </div>
+    </div>
+
+    <script src="gps-tracker.js"></script>
+    <script>
+        // Función de utilidad para convertir objetos a texto de forma segura
+        function safeStringify(obj) {
+            const cache = new Set();
+            return JSON.stringify(obj, (key, value) => {
+                if (typeof value === 'object' && value !== null) {
+                    if (cache.has(value)) {
+                        // Se encontró una referencia circular, se reemplaza para evitar errores
+                        return '[Circular]';
+                    }
+                    // Se almacena el valor para detectarlo en el futuro
+                    cache.add(value);
+                }
+                return value;
+            }, 2); // El '2' es para formatear la salida
+        }
+
+        // Función para agregar mensajes al log de forma segura
+        function addLog(message) {
+            const log = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.innerHTML = `[${timestamp}] ${message}`; // Use innerHTML to allow basic formatting like <strong>
+            log.appendChild(logEntry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        // Función para actualizar el estado
+        function updateStatus(message, type = 'info') {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${type}`;
+        }
+
+        // Función para actualizar información del dispositivo
+        function updateDeviceInfo() {
+            const info = window.gpsTracker.getDeviceInfo();
+            document.getElementById('deviceInfo').innerHTML = `
+                <strong>ID del Dispositivo:</strong> ${info.deviceId || 'No registrado'}<br>
+                <strong>Tracking Activo:</strong> ${info.isTracking ? 'Sí' : 'No'}<br>
+                <strong>Servidor:</strong> ${info.serverUrl}
+            `;
+        }
+
+        // Función para actualizar información de ubicación
+        function updateLocationInfo(latitude, longitude, accuracy) {
+            document.getElementById('locationInfo').innerHTML = `
+                <strong>Latitud:</strong> ${latitude.toFixed(6)}<br>
+                <strong>Longitud:</strong> ${longitude.toFixed(6)}<br>
+                <strong>Precisión:</strong> ${Math.round(accuracy || 0)}m
+            `;
+        }
+
+        // Nueva función para obtener la última ubicación del servidor
+        async function fetchLastLocation(deviceId) {
+            if (!deviceId) return;
+            addLog(`Pidiendo última ubicación para el dispositivo ${deviceId}...`);
+            try {
+                const response = await fetch(`/dispositivo/ubicaciones/${deviceId}`);
+                const data = await response.json();
+
+                if (data.success && data.ubicaciones && data.ubicaciones.length > 0) {
+                    const lastLocation = data.ubicaciones[0];
+                    addLog('Última ubicación encontrada en el servidor.');
+                    updateLocationInfo(lastLocation.latitud, lastLocation.longitud, lastLocation.precision);
+                } else {
+                    addLog('No se encontró historial de ubicaciones para este dispositivo.');
+                }
+            } catch (error) {
+                addLog(`<strong>ERROR:</strong> No se pudo obtener la última ubicación.`);
+                console.error(error);
+            }
+        }
+
+        // Función para iniciar tracking
+        async function startTracking() {
+            try {
+                updateStatus('Iniciando tracking...', 'info');
+                addLog('Iniciando tracking GPS...');
+                
+                await window.startGpsTracking(30); // Enviar cada 30 segundos
+                
+                updateStatus('Tracking activo - Enviando datos cada 30 segundos', 'success');
+                addLog('Tracking iniciado correctamente');
+                updateDeviceInfo();
+            } catch (error) {
+                updateStatus(`Error: ${error.message}`, 'error');
+                addLog(`Error iniciando tracking: ${error.message}`);
+            }
+        }
+
+        // Función para detener tracking
+        function stopTracking() {
+            window.stopGpsTracking();
+            updateStatus('Tracking detenido', 'info');
+            addLog('Tracking detenido');
+            updateDeviceInfo();
+        }
+
+        // Función para enviar ubicación una vez (actualizada)
+        async function sendLocationOnce() {
+            try {
+                updateStatus('Obteniendo ubicación...', 'info');
+                addLog('Solicitando ubicación única...');
+                
+                const result = await window.sendLocationOnce();
+                
+                if (result) {
+                    updateStatus('Ubicación enviada correctamente', 'success');
+                    addLog(`Ubicación enviada: Lat: ${result.latitude.toFixed(4)}, Lon: ${result.longitude.toFixed(4)}`);
+                    updateLocationInfo(result.latitude, result.longitude, result.accuracy);
+                } else {
+                    updateStatus('Error enviando ubicación', 'error');
+                    addLog('No se pudo enviar la ubicación. Revisa la consola para más detalles.');
+                }
+            } catch (error) {
+                updateStatus(`Error: ${error.message}`, 'error');
+                addLog(`Error al enviar ubicación: ${error.message}`);
+            }
+        }
+
+        // Interceptar console.log para mostrar en el log visual de forma segura
+        const originalLog = console.log;
+        const originalError = console.error;
+        
+        console.log = function(...args) {
+            originalLog.apply(console, args);
+            try {
+                const message = args.map(arg => typeof arg === 'object' ? JSON.stringify(arg) : String(arg)).join(' ');
+                addLog(message);
+            } catch (e) {
+                addLog("Error al procesar un log.");
+            }
+        };
+        
+        console.error = function(...args) {
+            originalError.apply(console, args);
+            let message = "Error: ";
+            try {
+                // Mapea cada argumento a una cadena de texto segura
+                message += args.map(arg => {
+                    if (arg instanceof Error) {
+                        return arg.message; // El mensaje de un objeto Error es seguro
+                    }
+                    // Para errores de APIs de navegador como Geolocation
+                    if (typeof arg === 'object' && arg !== null && arg.message) {
+                        return arg.message;
+                    }
+                    // Si es otro tipo de objeto, muestra un mensaje genérico
+                    if (typeof arg === 'object' && arg !== null) {
+                        return 'Se recibió un objeto de error complejo.';
+                    }
+                    // Para tipos de datos simples
+                    return String(arg);
+                }).join(' ');
+            } catch (e) {
+                message = "Ocurrió un error complejo al intentar mostrar un error.";
+            }
+            addLog(`<strong>${message}</strong>`);
+        };
+
+        // Inicializar cuando se carga la página
+        window.addEventListener('load', function() {
+            updateStatus('GPS Tracker listo', 'success');
+            addLog('Página cargada - GPS Tracker inicializado');
+            updateDeviceInfo();
+            
+            // Registrar dispositivo automáticamente y luego obtener la última ubicación
+            window.gpsTracker.registerDevice().then(success => {
+                if (success) {
+                    const deviceInfo = window.gpsTracker.getDeviceInfo();
+                    addLog('Dispositivo registrado automáticamente.');
+                    updateDeviceInfo();
+                    // Una vez registrado, pedimos la última ubicación
+                    fetchLastLocation(deviceInfo.deviceId);
+                } else {
+                    addLog('Error registrando dispositivo automáticamente');
+                }
+            });
+        });
+
+        // Actualizar información del dispositivo cada 5 segundos
+        setInterval(updateDeviceInfo, 5000);
+    </script>
+</body>
+</html> 

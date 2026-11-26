@@ -1,0 +1,75 @@
+# Este bloque server maneja las redirecciones HTTP (puerto 80) a HTTPS.
+server {
+    listen 80;
+    server_name pmvbike.shop www.pmvbike.shop;
+    # Redirige todo el tráfico HTTP a HTTPS de forma permanente
+    return 301 https://$host$request_uri;
+}
+
+# Este bloque server maneja las solicitudes HTTPS (puerto 443).
+server {
+    listen 443 ssl;
+    server_name pmvbike.shop www.pmvbike.shop;
+
+    # Rutas a los certificados SSL generados por Certbot (asegúrate que estas rutas sean correctas)
+    ssl_certificate /etc/letsencrypt/live/pmvbike.shop/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pmvbike.shop/privkey.pem;
+
+    # Incluye configuraciones SSL recomendadas por Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Bloque para manejar las solicitudes de renovación de Certbot (en HTTPS)
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        # Permite el acceso a los archivos de desafío
+        allow all;
+    }
+
+    # Bloque ESPECÍFICO para la ruta de descarga de QR (DEBE IR ANTES DE 'location /')
+    location /ver_qr/ {
+        proxy_pass http://127.0.0.1:5000; # Asegúrate de que esta es la IP y puerto correctos de tu backend
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # Aseguramos que Nginx pase el header Accept a Flask
+        proxy_set_header Accept $http_accept;
+        
+        # Aumentar timeouts para descargas, si es necesario
+        proxy_connect_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+
+    # Bloque para Socket.IO
+    location /socket.io {
+        proxy_pass http://localhost:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 86400; # Mantener la conexión abierta para WebSockets
+    }
+
+    # Bloque PRINCIPAL: Proxy todo lo demás a la aplicación Flask
+    # Flask manejará el enrutamiento del SPA y servirá los archivos estáticos desde 'dist'
+    location / {
+        proxy_pass http://127.0.0.1:5000; # Asegúrate de que esta es la IP y puerto correctos de tu backend
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
