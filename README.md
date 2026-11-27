@@ -1,6 +1,6 @@
 # SafeBike (PMVBike): registro y rastreo GPS de bicicletas
 
-Plataforma web para **registrar bicicletas, rastrearlas por GPS en tiempo real y reportar robos**. Proyecto de Ingeniería de Sistemas (Universidad Libre, Cali), sustentado y presentado en semilleros de investigación 2026.
+Plataforma web para **registrar bicicletas, rastrearlas por GPS en tiempo real y reportar robos**. Desarrollada como colaboración tecnológica en el trabajo de grado de un oficial de la Policía Nacional (en ese momento alférez).
 
 ![SafeBike](docs/capturas/inicio.png)
 
